@@ -41,13 +41,23 @@
     ]
   },
   "nsis": {
+    "guid": "7a4c91e2-3d58-4b19-9c62-8e4f12a0b501",
     "oneClick": false,
+    "perMachine": false,
     "allowToChangeInstallationDirectory": true,
+    "deleteAppDataOnUninstall": false,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
+    "differentialPackage": true,
     "artifactName": "Panalcore-Setup-${version}.exe"
   },
   "portable": {
     "artifactName": "Panalcore-Portable-${version}.exe"
-  }
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "releaseType": "release"
+    }
+  ]
 }

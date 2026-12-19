@@ -36,8 +36,11 @@ jobs:
       - name: Install Electron packager
         run: npm install --no-save --legacy-peer-deps electron electron-builder
 
+      - name: Set dynamic build version
+        run: npm version 1.0.${{ github.run_number }} --no-git-tag-version
+
       - name: Package Panalcore .exe
-        run: npx electron-builder --win --x64 --config electron-builder.json --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+        run: npx electron-builder --win --x64 --config electron-builder.json --publish never
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}

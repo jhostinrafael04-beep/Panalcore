@@ -25,7 +25,7 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onNavigateDev: (view: DevViewId) => void;
-  onOpenPanalcore: () => void;
+  onOpenPanalcore?: () => void;
   onToggleTerminal: () => void;
   onQuickCli: (cmd: string) => void;
 }
@@ -49,7 +49,9 @@ export function CommandPalette({
       { id: 'nav-auto', label: 'Automatizaciones', group: 'Panal Dev', icon: Workflow, run: () => onNavigateDev('automation') },
       { id: 'nav-docs', label: 'Documentación técnica', group: 'Panal Dev', icon: FileText, run: () => onNavigateDev('docs') },
       { id: 'nav-exe', label: 'Empaquetar para Windows (.exe)', group: 'Panal Dev', icon: Package, run: () => onNavigateDev('exe') },
-      { id: 'switch-core', label: 'Cambiar a Panalcore (núcleo .panal)', group: 'Ecosistema', icon: ShieldCheck, run: onOpenPanalcore },
+      ...(onOpenPanalcore
+        ? [{ id: 'switch-core', label: 'Cambiar a Panalcore (núcleo .panal)', group: 'Ecosistema', icon: ShieldCheck, run: onOpenPanalcore }]
+        : []),
       { id: 'cli-status', label: 'Ejecutar panal status (integridad GCM)', group: 'Comandos', hint: 'CLI', icon: Terminal, run: () => onQuickCli('panal status') },
       { id: 'cli-ls', label: 'Ejecutar panal ls (listar archivos .dat)', group: 'Comandos', hint: 'CLI', icon: Terminal, run: () => onQuickCli('panal ls') },
       { id: 'cli-toggle', label: 'Mostrar u ocultar Terminal CLI', group: 'Comandos', hint: 'Ctrl+J', icon: Terminal, run: onToggleTerminal },

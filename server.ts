@@ -436,9 +436,9 @@ async function startServer() {
         editorTabSize: Number.isFinite(Number(req.body?.editorTabSize))
           ? Math.max(2, Math.min(8, Number(req.body.editorTabSize)))
           : current.editorTabSize,
-        agents: Array.isArray(req.body?.agents) ? (req.body.agents as SavedAgent[]).slice(0, 30) : current.agents,
+        agents: Array.isArray(req.body?.agents) ? (req.body.agents as SavedAgent[]).slice(0, 200) : current.agents,
         automations: Array.isArray(req.body?.automations)
-          ? (req.body.automations as SavedAutomation[]).slice(0, 30)
+          ? (req.body.automations as SavedAutomation[]).slice(0, 200)
           : current.automations,
         updatedAt: new Date().toISOString(),
       };

@@ -1,8 +1,46 @@
 import { useState } from 'react';
-import { CheckCircle2, Play, Plus, Workflow } from 'lucide-react';
-import { runAutomationStepApi, saveVaultConfigApi } from '../api';
+import { Archive, CheckCircle2, Download, Play, Plus, Trash2, Workflow } from 'lucide-react';
+import { postVaultMessageApi, runAutomationStepApi, saveVaultConfigApi } from '../api';
 import type { SavedAutomation, VaultConfig } from '../types';
 import { MarkdownBlock } from './MarkdownBlock';
+
+const AUTOMATION_PRESETS: Array<{
+  label: string;
+  name: string;
+  description: string;
+  steps: string[];
+}> = [
+  {
+    label: 'Auditoría + Fix + Tests',
+    name: 'Auditoría, refactorización y pruebas',
+    description: 'Detecta errores críticos, aplica mejoras y genera tests.',
+    steps: [
+      'Auditar bugs lógicos, casos borde y riesgos de seguridad en el código.',
+      'Reescribir las funciones críticas con mejoras de rendimiento y tipado estricto.',
+      'Generar una suite de pruebas unitarias cubriendo casos felices y errores.',
+    ],
+  },
+  {
+    label: 'Clean Architecture',
+    name: 'Migración a Clean Architecture',
+    description: 'Separa dominio, casos de uso e infraestructura.',
+    steps: [
+      'Identificar acoplamientos, efectos secundarios y responsabilidades mezcladas.',
+      'Definir interfaces de dominio, puertos y casos de uso desacoplados.',
+      'Entregar el código refactorizado y un diagrama Mermaid de capas.',
+    ],
+  },
+  {
+    label: 'Hardening OWASP',
+    name: 'Endurecimiento de seguridad',
+    description: 'Revisión y remediación orientada a producción.',
+    steps: [
+      'Detectar vulnerabilidades OWASP Top 10 y fugas potenciales de datos.',
+      'Aplicar validación de entradas, sanitización y manejo seguro de errores.',
+      'Generar lista de verificación de despliegue seguro y monitoreo.',
+    ],
+  },
+];
 
 interface AutomationViewProps {
   config: VaultConfig;
@@ -22,6 +60,8 @@ export function AutomationView({
   const [runningStep, setRunningStep] = useState<number | null>(null);
   const [results, setResults] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -97,6 +137,61 @@ export function AutomationView({
     }
   };
 
+  const handleDeleteAutomation = async (id: string) => {
+    if (config.automations.length <= 1) return;
+    setError(null);
+    const next = config.automations.filter((a) => a.id !== id);
+    try {
+      const updated = await saveVaultConfigApi({ automations: next });
+      onConfigUpdated(updated);
+      if (selectedId === id) {
+        setSelectedId(next[0].id);
+        setResults([]);
+      }
+      onActivity('Flujo eliminado de .panal/configuracion.dat.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el flujo.');
+    }
+  };
+
+  const buildCombinedReport = () => {
+    if (!selected) return '';
+    return results
+      .map((out, i) => `## Paso ${i + 1}: ${selected.steps[i]}\n\n${out}`)
+      .join('\n\n---\n\n');
+  };
+
+  const handleExportReport = () => {
+    const md = buildCombinedReport();
+    if (!md) return;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pipeline-${(selected?.name || 'panal').toLowerCase().replace(/\s+/g, '-')}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleArchiveResults = async () => {
+    const md = buildCombinedReport();
+    if (!md || !selected) return;
+    setArchiving(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await postVaultMessageApi(`Pipeline: ${selected.name}`, md);
+      setNotice('Informe del flujo archivado y cifrado en .panal/mensajes.dat.');
+      onActivity(`Resultado de "${selected.name}" guardado en Panalcore.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo archivar el informe.');
+    } finally {
+      setArchiving(false);
+    }
+  };
+
   return (
     <div className="p-6 lg:p-8 space-y-6 max-w-[1320px]">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-white/8">
@@ -118,8 +213,31 @@ export function AutomationView({
         </button>
       </div>
 
+      {notice && (
+        <div className="p-3 rounded-lg border border-[#3FB950]/40 bg-[#3FB950]/10 text-xs text-[#7EE787]">
+          {notice}
+        </div>
+      )}
+
       {creating && (
         <div className="rounded-xl bg-[#11161D] border border-white/10 p-5 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-[#8B949E]">Plantillas:</span>
+            {AUTOMATION_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setNewName(p.name);
+                  setNewDesc(p.description);
+                  setNewStepsText(p.steps.join('\n'));
+                }}
+                className="px-2.5 py-1 rounded-md border border-white/10 text-[11px] text-[#CBD5E1] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+              >
+                + {p.label}
+              </button>
+            ))}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input
               type="text"
@@ -160,26 +278,41 @@ export function AutomationView({
           {config.automations.map((auto) => {
             const active = selected?.id === auto.id;
             return (
-              <button
+              <div
                 key={auto.id}
-                type="button"
                 onClick={() => {
                   setSelectedId(auto.id);
                   setResults([]);
+                  setNotice(null);
                 }}
                 className={`w-full text-left p-4 rounded-xl border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#D97706]/12 border-[#D97706]/40'
+                    ? 'bg-[#38BDF8]/12 border-[#38BDF8]/40'
                     : 'bg-[#11161D] border-white/8 hover:bg-white/[0.04]'
                 }`}
               >
-                <p className="font-display text-sm font-semibold text-[#F8FAFC]">{auto.name}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-display text-sm font-semibold text-[#F8FAFC]">{auto.name}</p>
+                  {config.automations.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteAutomation(auto.id);
+                      }}
+                      title="Eliminar flujo"
+                      className="text-[#6E7681] hover:text-[#F85149] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <p className="text-xs text-[#94A3B8] mt-1">{auto.description}</p>
                 <p className="text-xs text-[#6E7681] mt-2 tabular-nums">
                   {auto.steps.length} pasos
                   {auto.lastRunAt ? ` · Última ejecución: ${new Date(auto.lastRunAt).toLocaleDateString('es-ES')}` : ''}
                 </p>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -232,6 +365,25 @@ export function AutomationView({
 
           {results.length > 0 ? (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleArchiveResults}
+                  disabled={archiving}
+                  className="h-8 px-3 rounded-lg border border-[#D97706]/40 bg-[#D97706]/12 hover:bg-[#D97706]/20 text-xs font-medium text-[#FDE68A] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Archivar en .panal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  className="h-8 px-3 rounded-lg border border-white/12 hover:bg-white/[0.05] text-xs font-medium text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exportar informe (.md)</span>
+                </button>
+              </div>
               {results.map((out, idx) => (
                 <div key={idx} className="rounded-xl bg-[#0D1117] border border-white/10 p-5">
                   <div className="flex items-center gap-2 pb-3 mb-3 border-b border-white/8 text-xs font-medium text-[#3FB950]">

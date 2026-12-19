@@ -22,37 +22,67 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
+      # --- 1) PANALCORE (root) ---
+      - name: Install Panalcore dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build frontend (Vite)
+      - name: Build Panalcore frontend
         run: npm run build
+        env:
+          VITE_APP_MODE: panalcore
 
-      - name: Bundle backend server (esbuild)
+      - name: Bundle Panalcore backend
         run: npx esbuild server.ts --bundle --platform=node --target=node20 --format=cjs --external:vite --outfile=dist-server/server.cjs
 
-      - name: Install Electron packager
+      - name: Install Electron packager (Panalcore)
         run: npm install --no-save --legacy-peer-deps electron electron-builder
 
-      - name: Package Windows .exe
+      - name: Package Panalcore .exe
         run: npx electron-builder --win --x64 --config electron-builder.json --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
-      - name: Upload Windows executables
+      # --- 2) APP-PROGRAMACION (separate standalone app) ---
+      - name: Install app-programacion dependencies
+        working-directory: app-programacion
+        run: npm install --legacy-peer-deps
+
+      - name: Build app-programacion frontend
+        working-directory: app-programacion
+        run: npm run build
+
+      - name: Bundle app-programacion backend
+        working-directory: app-programacion
+        run: npx esbuild server.ts --bundle --platform=node --target=node20 --format=cjs --external:vite --outfile=dist-server/server.cjs
+
+      - name: Install Electron packager (app-programacion)
+        working-directory: app-programacion
+        run: npm install --no-save --legacy-peer-deps electron electron-builder
+
+      - name: Package app-programacion .exe
+        working-directory: app-programacion
+        run: npx electron-builder --win --x64 --config electron-builder.json --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload both standalone executables
         uses: actions/upload-artifact@v4
         with:
-          name: Panalcore-Windows-EXE
-          path: dist-exe/*.exe
+          name: Panalcore-y-app-programacion-EXE
+          path: |
+            dist-exe/*.exe
+            app-programacion/dist-exe/*.exe
           if-no-files-found: error
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Panalcore v1.0.${{ github.run_number }}
+          name: Panalcore y app-programacion v1.0.${{ github.run_number }}
           make_latest: "true"
           generate_release_notes: true
-          files: dist-exe/*.exe
+          files: |
+            dist-exe/*.exe
+            app-programacion/dist-exe/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -38,7 +38,7 @@ interface CoreModuleViewProps {
   config: VaultConfig;
   onConfigUpdated: (config: VaultConfig) => void;
   onRefreshGlobal: () => Promise<void>;
-  onOpenExe: () => void;
+  onOpenExe?: () => void;
   onActivity: (msg: string) => void;
 }
 
@@ -742,13 +742,15 @@ export function CoreModuleView({
                   <Download className="w-4 h-4" />
                   <span>Descargar .panal (.zip)</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={onOpenExe}
-                  className="h-10 px-4 rounded-lg border border-white/14 hover:bg-white/[0.05] text-[#F1F5F9] text-xs font-medium cursor-pointer"
-                >
-                  Ir a Panal Dev (.exe)
-                </button>
+                {onOpenExe && (
+                  <button
+                    type="button"
+                    onClick={onOpenExe}
+                    className="h-10 px-4 rounded-lg border border-white/14 hover:bg-white/[0.05] text-[#F1F5F9] text-xs font-medium cursor-pointer"
+                  >
+                    Ir a Panal Dev (.exe)
+                  </button>
+                )}
               </div>
             </div>
           </div>

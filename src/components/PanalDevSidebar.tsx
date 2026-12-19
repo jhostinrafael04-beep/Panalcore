@@ -13,6 +13,8 @@ interface PanalDevSidebarProps {
   activeView: DevViewId;
   onSelectView: (view: DevViewId) => void;
   user: UserSummary;
+  agentCount: number;
+  automationCount: number;
   terminalOpen: boolean;
   onToggleTerminal: () => void;
 }
@@ -30,6 +32,8 @@ export function PanalDevSidebar({
   activeView,
   onSelectView,
   user,
+  agentCount,
+  automationCount,
   terminalOpen,
   onToggleTerminal,
 }: PanalDevSidebarProps) {
@@ -102,9 +106,12 @@ export function PanalDevSidebar({
       </div>
 
       <div className="p-4 border-t border-white/8 shrink-0">
-        <div className="px-2">
+        <div className="px-2 space-y-1">
           <p className="text-xs text-[#8B949E]">Conectado vía <code className="font-mono text-[#FDE68A]">.panal/</code></p>
-          <p className="text-[13px] font-medium text-[#E6EDF3] truncate mt-0.5">{user.fullName}</p>
+          <p className="text-[13px] font-medium text-[#E6EDF3] truncate">{user.fullName}</p>
+          <p className="text-[11px] text-[#6E7681] tabular-nums">
+            {agentCount} agente(s) · {automationCount} flujo(s)
+          </p>
         </div>
       </div>
     </aside>

@@ -1,8 +1,52 @@
 import { useState } from 'react';
-import { Bot, Play, Plus, Trash2 } from 'lucide-react';
+import { Bot, Check, Copy, Download, Play, Plus, Trash2 } from 'lucide-react';
 import { runAgentApi, saveVaultConfigApi } from '../api';
 import type { SavedAgent, VaultConfig } from '../types';
 import { MarkdownBlock } from './MarkdownBlock';
+
+const AGENT_TEMPLATES: Array<{
+  label: string;
+  name: string;
+  specialty: string;
+  thinkingLevel: 'low' | 'medium' | 'high';
+  systemPrompt: string;
+}> = [
+  {
+    label: 'Staff Architect',
+    name: 'Arquitecto Principal',
+    specialty: 'Sistemas distribuidos y escalabilidad',
+    thinkingLevel: 'high',
+    systemPrompt: 'Evalúa diseños de sistemas con rigor de Principal Engineer. Identifica cuellos de botella, trade-offs, patrones aplicables, tolerancia a fallos y evolución incremental.',
+  },
+  {
+    label: 'Auditor OWASP',
+    name: 'Auditor de Seguridad',
+    specialty: 'Seguridad ofensiva y OWASP Top 10',
+    thinkingLevel: 'high',
+    systemPrompt: 'Revisa código y arquitectura en busca de inyecciones, XSS, CSRF, SSRF, fugas de secretos, escalada de privilegios y criptografía débil. Entrega severidad y parche exacto.',
+  },
+  {
+    label: 'Rendimiento',
+    name: 'Optimizador de Rendimiento',
+    specialty: 'Complejidad algorítmica y concurrencia',
+    thinkingLevel: 'medium',
+    systemPrompt: 'Analiza latencia, uso de memoria, llamadas secuenciales innecesarias, consultas N+1 y contención de E/S. Propón mejoras medibles manteniendo claridad.',
+  },
+  {
+    label: 'Ingeniero QA',
+    name: 'Ingeniero QA Senior',
+    specialty: 'Pruebas unitarias, integración y edge cases',
+    thinkingLevel: 'medium',
+    systemPrompt: 'Diseña suites completas de pruebas cubriendo caminos felices, casos límite, errores de red, concurrencia y regresiones. Entrega código de test listo para ejecutar.',
+  },
+  {
+    label: 'Tech Writer',
+    name: 'Documentador Técnico',
+    specialty: 'ADRs, API specs y guías claras',
+    thinkingLevel: 'low',
+    systemPrompt: 'Convierte código complejo en documentación impecable: propósito, contratos de entrada/salida, manejo de errores, ejemplos y decisiones arquitectónicas.',
+  },
+];
 
 interface AgentsViewProps {
   config: VaultConfig;
@@ -23,6 +67,7 @@ export function AgentsView({
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -122,9 +167,28 @@ export function AgentsView({
 
       {creating && (
         <div className="rounded-xl bg-[#11161D] border border-white/10 p-5 space-y-4">
-          <h2 className="font-display text-base font-semibold text-[#F8FAFC]">
-            Definir agente personalizado
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-semibold text-[#F8FAFC]">
+              Definir agente personalizado
+            </h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {AGENT_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() => {
+                    setNewName(tpl.name);
+                    setNewSpecialty(tpl.specialty);
+                    setNewThinking(tpl.thinkingLevel);
+                    setNewPrompt(tpl.systemPrompt);
+                  }}
+                  className="px-2.5 py-1 rounded-md border border-white/10 text-[11px] text-[#CBD5E1] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+                >
+                  + {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input
               type="text"
@@ -253,7 +317,48 @@ export function AgentsView({
           </div>
 
           {output ? (
-            <div className="rounded-xl bg-[#0D1117] border border-white/10 p-6">
+            <div className="rounded-xl bg-[#0D1117] border border-white/10 p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-white/8">
+                <span className="text-xs font-medium text-[#3FB950]">
+                  Respuesta archivada automáticamente en .panal/mensajes.dat
+                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(output);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1600);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-xs text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-[#3FB950]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const blob = new Blob([output], { type: 'text/markdown;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${(selectedAgent?.name || 'agente').toLowerCase().replace(/\s+/g, '-')}.md`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Descargar .md</span>
+                  </button>
+                </div>
+              </div>
               <MarkdownBlock content={output} />
             </div>
           ) : (

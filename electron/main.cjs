@@ -112,7 +112,7 @@ if (!singleInstance) {
       const port = await findFreePort();
       const serverEntry = resolveBundledPath(path.join('dist-server', 'server.cjs'));
       const distDir = resolveBundledPath('dist');
-      const dataDir = app.getPath('userData');
+      const dataDir = path.join(app.getPath('appData'), 'Panalcore');
 
       if (!fs.existsSync(serverEntry)) {
         throw new Error(`No se encontró el servidor compilado en: ${serverEntry}`);

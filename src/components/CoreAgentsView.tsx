@@ -6,7 +6,7 @@ import type { SavedAgent, VaultConfig, VaultFileDetail } from '../types';
 interface CoreAgentsViewProps {
   config: VaultConfig;
   onConfigUpdated: (config: VaultConfig) => void;
-  onOpenDevRunner: () => void;
+  onOpenDevRunner?: () => void;
 }
 
 export function CoreAgentsView({
@@ -257,13 +257,15 @@ export function CoreAgentsView({
                   <span className="font-mono text-[#6E7681]">
                     {new Date(agent.createdAt).toLocaleDateString('es-ES')}
                   </span>
-                  <button
-                    type="button"
-                    onClick={onOpenDevRunner}
-                    className="text-[#E5A00D] hover:text-[#FDE68A] font-medium cursor-pointer"
-                  >
-                    Ejecutar en Panal Dev
-                  </button>
+                  {onOpenDevRunner && (
+                    <button
+                      type="button"
+                      onClick={onOpenDevRunner}
+                      className="text-[#E5A00D] hover:text-[#FDE68A] font-medium cursor-pointer"
+                    >
+                      Ejecutar en Panal Dev
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

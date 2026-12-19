@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Download, Layers } from 'lucide-react';
-import { suggestArchitectureApi } from '../api';
+import { Archive, Download, Layers } from 'lucide-react';
+import { postVaultMessageApi, suggestArchitectureApi } from '../api';
 import { MarkdownBlock } from './MarkdownBlock';
 
 const PRESETS = [
@@ -27,6 +27,8 @@ export function ArchitectView({ onActivity }: { onActivity: (msg: string) => voi
   const [loading, setLoading] = useState(false);
   const [markdown, setMarkdown] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   const handleAnalyze = async () => {
     if (!problem.trim()) {
@@ -56,6 +58,22 @@ export function ArchitectView({ onActivity }: { onActivity: (msg: string) => voi
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const handleArchive = async () => {
+    if (!markdown) return;
+    setArchiving(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await postVaultMessageApi(`Arquitectura: ${problem.trim().slice(0, 60)}`, markdown);
+      setNotice('Propuesta archivada y cifrada en .panal/mensajes.dat.');
+      onActivity('Propuesta de arquitectura guardada en Panalcore (.panal/mensajes.dat).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo archivar en .panal/mensajes.dat.');
+    } finally {
+      setArchiving(false);
+    }
   };
 
   return (
@@ -128,20 +146,37 @@ export function ArchitectView({ onActivity }: { onActivity: (msg: string) => voi
         </div>
       </div>
 
+      {notice && (
+        <div className="p-3 rounded-lg border border-[#3FB950]/40 bg-[#3FB950]/10 text-xs text-[#7EE787]">
+          {notice}
+        </div>
+      )}
+
       {markdown ? (
         <div className="rounded-xl bg-[#0D1117] border border-white/10 p-6">
-          <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/8">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/8">
             <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
               Propuesta técnica recomendada
             </h2>
-            <button
-              type="button"
-              onClick={downloadReport}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Exportar Markdown</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleArchive}
+                disabled={archiving}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FDE68A] hover:text-[#E5A00D] disabled:opacity-50 cursor-pointer"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                <span>Archivar en .panal</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadReport}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Exportar Markdown</span>
+              </button>
+            </div>
           </div>
           <MarkdownBlock content={markdown} />
         </div>

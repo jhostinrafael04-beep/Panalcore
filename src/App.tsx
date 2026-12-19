@@ -82,6 +82,24 @@ function makeCliEntry(kind: CliEntry['kind'], text: string): CliEntry {
   };
 }
 
+function getBuildAppMode(): 'panalcore' | 'panaldev' | 'suite' {
+  const mode = String(import.meta.env.VITE_APP_MODE || '').toLowerCase();
+  if (mode === 'panalcore' || mode === 'panaldev') return mode;
+  return 'suite';
+}
+
+const BUILD_APP_MODE = getBuildAppMode();
+
+function getInitialApp(): AppId {
+  if (BUILD_APP_MODE === 'panaldev') return 'panaldev';
+  if (BUILD_APP_MODE === 'panalcore') return 'panalcore';
+  if (typeof window !== 'undefined') {
+    const param = new URLSearchParams(window.location.search).get('app');
+    if (param === 'panaldev' || param === 'panalcore') return param;
+  }
+  return 'panalcore';
+}
+
 export default function App() {
   const [bootLoading, setBootLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -90,7 +108,7 @@ export default function App() {
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
 
   // Two cleanly separated applications connected exclusively via .panal/
-  const [activeApp, setActiveApp] = useState<AppId>('panalcore');
+  const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
   const [coreView, setCoreView] = useState<CoreViewId>('identidad');
   const [devView, setDevView] = useState<DevViewId>('studio');
 
@@ -133,6 +151,10 @@ export default function App() {
   useEffect(() => {
     void bootstrapWorkspace();
   }, [bootstrapWorkspace]);
+
+  useEffect(() => {
+    document.title = activeApp === 'panaldev' ? 'Panal Dev — Programación' : 'Panalcore';
+  }, [activeApp]);
 
   // Keyboard shortcuts active strictly inside Panal Dev
   useEffect(() => {
@@ -341,15 +363,17 @@ export default function App() {
               <span className="hidden sm:inline text-xs text-[#8B949E] font-mono">
                 Puente .panal/ activo
               </span>
-              <button
-                type="button"
-                onClick={() => switchApp('panaldev', 'studio')}
-                className="h-8 px-3.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/35 text-[#BAE6FD] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Code2 className="w-3.5 h-3.5" />
-                <span>Abrir Panal Dev</span>
-                <ArrowRightLeft className="w-3 h-3 opacity-80" />
-              </button>
+              {BUILD_APP_MODE === 'suite' && (
+                <button
+                  type="button"
+                  onClick={() => switchApp('panaldev', 'studio')}
+                  className="h-8 px-3.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/35 text-[#BAE6FD] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  <span>Abrir Panal Dev</span>
+                  <ArrowRightLeft className="w-3 h-3 opacity-80" />
+                </button>
+              )}
             </div>
           </header>
 
@@ -358,7 +382,7 @@ export default function App() {
               <CoreAgentsView
                 config={config}
                 onConfigUpdated={setConfig}
-                onOpenDevRunner={() => switchApp('panaldev', 'dev-agents')}
+                onOpenDevRunner={BUILD_APP_MODE === 'suite' ? () => switchApp('panaldev', 'dev-agents') : undefined}
               />
             ) : (
               <CoreModuleView
@@ -366,7 +390,7 @@ export default function App() {
                 config={config}
                 onConfigUpdated={setConfig}
                 onRefreshGlobal={loadVaultState}
-                onOpenExe={() => switchApp('panaldev', 'exe')}
+                onOpenExe={BUILD_APP_MODE === 'suite' ? () => switchApp('panaldev', 'exe') : undefined}
                 onActivity={(msg) => appendCli('info', msg)}
               />
             )}
@@ -383,6 +407,8 @@ export default function App() {
         activeView={devView}
         onSelectView={setDevView}
         user={user}
+        agentCount={config.agents.length}
+        automationCount={config.automations.length}
         terminalOpen={terminalOpen}
         onToggleTerminal={() => setTerminalOpen((v) => !v)}
       />
@@ -426,15 +452,21 @@ export default function App() {
               <Package className="w-3.5 h-3.5" />
               <span>.exe</span>
             </button>
-            <button
-              type="button"
-              onClick={() => switchApp('panalcore')}
-              className="h-8 px-3.5 rounded-lg bg-[#D97706]/18 hover:bg-[#D97706]/28 border border-[#D97706]/40 text-[#FDE68A] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Abrir Panalcore</span>
-              <ArrowRightLeft className="w-3 h-3 opacity-80" />
-            </button>
+            {BUILD_APP_MODE === 'suite' ? (
+              <button
+                type="button"
+                onClick={() => switchApp('panalcore')}
+                className="h-8 px-3.5 rounded-lg bg-[#D97706]/18 hover:bg-[#D97706]/28 border border-[#D97706]/40 text-[#FDE68A] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Abrir Panalcore</span>
+                <ArrowRightLeft className="w-3 h-3 opacity-80" />
+              </button>
+            ) : (
+              <span className="hidden sm:inline text-xs font-mono text-[#FDE68A]">
+                .panal/ conectado
+              </span>
+            )}
           </div>
         </header>
 
@@ -496,7 +528,7 @@ export default function App() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigateDev={setDevView}
-        onOpenPanalcore={() => switchApp('panalcore')}
+        onOpenPanalcore={BUILD_APP_MODE === 'suite' ? () => switchApp('panalcore') : undefined}
         onToggleTerminal={() => setTerminalOpen((v) => !v)}
         onQuickCli={executeCliCommand}
       />

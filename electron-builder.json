@@ -1,14 +1,16 @@
 {
-  "appId": "com.panalcore.ecosystem",
+  "appId": "com.panalcore.core",
   "productName": "Panalcore",
   "extraMetadata": {
+    "name": "panalcore",
     "main": "electron/main.cjs"
   },
   "directories": {
     "output": "dist-exe"
   },
   "files": [
-    "electron/**/*",
+    "electron/main.cjs",
+    "electron/preload.cjs",
     "package.json",
     "!node_modules/**/*"
   ],
@@ -42,9 +44,10 @@
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
-    "createStartMenuShortcut": true
+    "createStartMenuShortcut": true,
+    "artifactName": "Panalcore-Setup-${version}.exe"
   },
   "portable": {
-    "artifactName": "${productName}-Portable-${version}.exe"
+    "artifactName": "Panalcore-Portable-${version}.exe"
   }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, Copy, Download, FileText } from 'lucide-react';
-import { generateDocsApi } from '../api';
+import { Archive, Check, Copy, Download, FileText } from 'lucide-react';
+import { generateDocsApi, postVaultMessageApi } from '../api';
 import { MarkdownBlock } from './MarkdownBlock';
 
 interface DocsViewProps {
@@ -23,6 +23,8 @@ export function DocsView({ activeCode, activeFileName, onActivity }: DocsViewPro
   const [loading, setLoading] = useState(false);
   const [markdown, setMarkdown] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleGenerate = async () => {
@@ -63,6 +65,22 @@ export function DocsView({ activeCode, activeFileName, onActivity }: DocsViewPro
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const handleArchive = async () => {
+    if (!markdown) return;
+    setArchiving(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await postVaultMessageApi(`Docs (${docType}): ${projectName}`, markdown);
+      setNotice('Documentación archivada y cifrada en .panal/mensajes.dat.');
+      onActivity(`Documentación de "${projectName}" guardada en Panalcore (.panal/mensajes.dat).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo archivar la documentación.');
+    } finally {
+      setArchiving(false);
+    }
   };
 
   return (
@@ -147,6 +165,15 @@ export function DocsView({ activeCode, activeFileName, onActivity }: DocsViewPro
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  onClick={handleArchive}
+                  disabled={archiving}
+                  className="inline-flex items-center gap-1 text-xs text-[#FDE68A] hover:text-[#E5A00D] disabled:opacity-50 cursor-pointer"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Archivar .panal</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleCopy}
                   className="inline-flex items-center gap-1 text-xs text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
                 >
@@ -156,7 +183,7 @@ export function DocsView({ activeCode, activeFileName, onActivity }: DocsViewPro
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#E5A00D] hover:text-[#FDE68A] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Descargar .md</span>
@@ -164,6 +191,12 @@ export function DocsView({ activeCode, activeFileName, onActivity }: DocsViewPro
               </div>
             )}
           </div>
+
+          {notice && (
+            <div className="mb-3 p-2.5 rounded-lg border border-[#3FB950]/40 bg-[#3FB950]/10 text-xs text-[#7EE787]">
+              {notice}
+            </div>
+          )}
 
           {markdown ? (
             <div className="flex-1 overflow-y-auto max-h-[540px] pr-1">

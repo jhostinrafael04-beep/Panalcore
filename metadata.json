@@ -1,0 +1,6 @@
+{
+  "name": "Panalcore",
+  "description": "Núcleo del ecosistema de inteligencia artificial Panalcore con identidad, certificado, permisos, historial, agentes, comunicaciones y configuración cifrados con AES-256-GCM y autenticación multifactor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

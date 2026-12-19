@@ -1,0 +1,112 @@
+import {
+  Bot,
+  Code2,
+  FileText,
+  Layers,
+  Package,
+  Terminal,
+  Workflow,
+} from 'lucide-react';
+import type { DevViewId, UserSummary } from '../types';
+
+interface PanalDevSidebarProps {
+  activeView: DevViewId;
+  onSelectView: (view: DevViewId) => void;
+  user: UserSummary;
+  terminalOpen: boolean;
+  onToggleTerminal: () => void;
+}
+
+const DEV_MODULES: Array<{ id: DevViewId; label: string; icon: typeof Code2 }> = [
+  { id: 'studio', label: 'Estudio de código', icon: Code2 },
+  { id: 'architect', label: 'Arquitectura', icon: Layers },
+  { id: 'dev-agents', label: 'Agentes (.panal)', icon: Bot },
+  { id: 'automation', label: 'Automatizaciones', icon: Workflow },
+  { id: 'docs', label: 'Documentación', icon: FileText },
+  { id: 'exe', label: 'Empaquetar .exe', icon: Package },
+];
+
+export function PanalDevSidebar({
+  activeView,
+  onSelectView,
+  user,
+  terminalOpen,
+  onToggleTerminal,
+}: PanalDevSidebarProps) {
+  return (
+    <aside className="w-[244px] shrink-0 bg-[#0D131A] border-r border-white/8 flex flex-col justify-between h-full">
+      <div className="p-4">
+        <div className="flex items-center gap-2.5 px-2.5 py-2 mb-6">
+          <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <rect
+              x="3"
+              y="3"
+              width="22"
+              height="22"
+              rx="6"
+              stroke="#38BDF8"
+              strokeWidth="2"
+              fill="rgba(56, 189, 248, 0.12)"
+            />
+            <path
+              d="M11 10L7 14L11 18M17 10L21 14L17 18"
+              stroke="#38BDF8"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="font-display text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap">
+            Panal Dev
+          </span>
+        </div>
+
+        <nav className="space-y-1" aria-label="Herramientas de Panal Dev">
+          {DEV_MODULES.map(({ id, label, icon: Icon }) => {
+            const active = activeView === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectView(id)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-[#38BDF8]/15 text-[#BAE6FD]'
+                    : 'text-[#94A3B8] hover:text-[#E6EDF3] hover:bg-white/[0.04]'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#38BDF8]' : 'text-[#6E7681]'}`} />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="mt-5 pt-4 border-t border-white/8">
+          <button
+            type="button"
+            onClick={onToggleTerminal}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              terminalOpen
+                ? 'bg-white/[0.08] text-[#F8FAFC]'
+                : 'text-[#94A3B8] hover:text-[#E6EDF3] hover:bg-white/[0.04]'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Terminal className="w-4 h-4 text-[#6E7681]" />
+              <span>Terminal CLI</span>
+            </span>
+            <span className="font-mono text-[11px] text-[#6E7681]">Ctrl+J</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="p-4 border-t border-white/8 shrink-0">
+        <div className="px-2">
+          <p className="text-xs text-[#8B949E]">Conectado vía <code className="font-mono text-[#FDE68A]">.panal/</code></p>
+          <p className="text-[13px] font-medium text-[#E6EDF3] truncate mt-0.5">{user.fullName}</p>
+        </div>
+      </div>
+    </aside>
+  );
+}

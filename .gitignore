@@ -8,3 +8,5 @@ coverage/
 !.env.example
 .panal-runtime.key
 .panal/
+dist-server/
+dist-exe/

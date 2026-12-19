@@ -15,7 +15,10 @@ export const VAULT_FILES = [
 
 export type VaultFileName = (typeof VAULT_FILES)[number];
 
-const PANAL_DIR = path.resolve(process.cwd(), '.panal');
+const DATA_ROOT = process.env.PANAL_DATA_DIR
+  ? path.resolve(process.env.PANAL_DATA_DIR)
+  : process.cwd();
+const PANAL_DIR = path.resolve(DATA_ROOT, '.panal');
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, keyLen: 32 };
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -188,7 +191,7 @@ export function ensureAgentesFile(masterKey: Buffer, salt: Buffer): SavedAgent[]
   return migratedAgents;
 }
 
-const LOCAL_KEY_FILE = path.resolve(process.cwd(), '.panal-runtime.key');
+const LOCAL_KEY_FILE = path.resolve(DATA_ROOT, '.panal-runtime.key');
 
 function getOrCreateLocalRuntimeKey(): { keyHex: string } {
   const envKey = process.env.PANAL_MASTER_KEY?.trim();
@@ -201,6 +204,7 @@ function getOrCreateLocalRuntimeKey(): { keyHex: string } {
       return { keyHex: existing };
     }
   }
+  fs.mkdirSync(path.dirname(LOCAL_KEY_FILE), { recursive: true });
   const generated = crypto.randomBytes(32).toString('hex');
   fs.writeFileSync(LOCAL_KEY_FILE, generated, { encoding: 'utf8', mode: 0o600 });
   return { keyHex: generated };

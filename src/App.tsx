@@ -84,8 +84,8 @@ function makeCliEntry(kind: CliEntry['kind'], text: string): CliEntry {
 
 function getBuildAppMode(): 'panalcore' | 'panaldev' | 'suite' {
   const mode = String(import.meta.env.VITE_APP_MODE || '').toLowerCase();
-  if (mode === 'panalcore' || mode === 'panaldev') return mode;
-  return 'suite';
+  if (mode === 'panaldev' || mode === 'suite') return mode;
+  return 'panalcore';
 }
 
 const BUILD_APP_MODE = getBuildAppMode();

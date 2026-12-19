@@ -1,6 +1,7 @@
 {
   "appId": "com.panalcore.core",
   "productName": "Panalcore",
+  "generateUpdatesFilesForAllChannels": true,
   "extraMetadata": {
     "name": "panalcore",
     "main": "electron/main.cjs"

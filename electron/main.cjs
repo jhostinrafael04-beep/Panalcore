@@ -84,6 +84,7 @@ function stopServer() {
 }
 
 function createWindow(port) {
+  const iconPath = path.join(__dirname, '..', 'build', 'icon.ico');
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -91,6 +92,7 @@ function createWindow(port) {
     minHeight: 700,
     backgroundColor: '#0B0F14',
     title: 'Panalcore',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

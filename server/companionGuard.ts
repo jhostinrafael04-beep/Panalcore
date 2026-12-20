@@ -10,6 +10,7 @@ const DATA_ROOT = process.env.PANAL_DATA_DIR
 const PANAL_DIR = path.resolve(DATA_ROOT, '.panal');
 const NETWORK_KEY_FILE = path.resolve(PANAL_DIR, 'llave_red.dat');
 
+// Clave compartida del enjambre entre Panalcore, app-programacion y Guardian
 const SWARM_ROOT_SECRET =
   process.env.PANAL_CLUSTER_SECRET?.trim() ||
   'panalcore-swarm-2026-aes256-root-trust-v1';
@@ -306,6 +307,71 @@ export function getCompanionNetworkStatus(): CompanionNetworkStatus {
   };
 }
 
+export function sealCompanionNetwork(
+  inputs: Array<{ id: string; name: string; exePath: string; required?: boolean }>
+): CompanionNetworkStatus {
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    throw new Error('Debes indicar al menos los compañeros principales del ecosistema.');
+  }
+
+  const now = new Date().toISOString();
+  const seenIds = new Set<string>();
+  const companions: CompanionRecord[] = [];
+
+  for (const raw of inputs) {
+    const id = String(raw.id || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-');
+    const name = String(raw.name || id).trim();
+    const exePath = path.resolve(String(raw.exePath || '').trim());
+    const required = raw.required !== false;
+
+    if (!id || !name) {
+      throw new Error('Cada compañero debe tener un identificador y nombre válido.');
+    }
+    if (seenIds.has(id)) {
+      throw new Error(`Identificador de compañero duplicado: ${id}`);
+    }
+    seenIds.add(id);
+
+    if (!raw.exePath?.trim() || !fs.existsSync(exePath)) {
+      throw new Error(`No existe el ejecutable de "${name}" en: ${raw.exePath || '(vacío)'}`);
+    }
+    const stat = fs.statSync(exePath);
+    if (!stat.isFile()) {
+      throw new Error(`La ruta de "${name}" no apunta a un archivo .exe válido.`);
+    }
+
+    companions.push({
+      id,
+      name,
+      exePath,
+      sha256: computeFileSha256(exePath),
+      required,
+      addedAt: now,
+    });
+  }
+
+  for (const reqComp of DEFAULT_COMPANIONS) {
+    if (!seenIds.has(reqComp.id)) {
+      throw new Error(`Falta registrar al compañero obligatorio: ${reqComp.name} (${reqComp.id}).`);
+    }
+  }
+
+  const payload: CompanionNetworkPayload = {
+    magic: 'PANAL_NET1',
+    version: 1,
+    clusterId: 'panal-swarm-01',
+    machineGuidHash: getMachineFingerprint(),
+    updatedAt: now,
+    companions,
+  };
+
+  sealPayload(payload);
+  return getCompanionNetworkStatus();
+}
+
 export function refreshCompanionHash(companionId: string, exePath: string): CompanionNetworkStatus | null {
   if (!fs.existsSync(NETWORK_KEY_FILE)) return null;
   const { payload } = decryptCompanionNetwork();
@@ -332,7 +398,7 @@ export function verifyStrictStartup(
   if (!status.sealed) {
     return {
       ok: false,
-      reason: 'Acceso bloqueado: falta la llave cifrada .panal/llave_red.dat. Séllala primero desde Panalcore → Certificado.',
+      reason: 'Acceso bloqueado: no existe la llave cifrada .panal/llave_red.dat en este computador.',
       status,
     };
   }

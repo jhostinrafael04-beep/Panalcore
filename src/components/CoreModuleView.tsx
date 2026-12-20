@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
+  FolderOpen,
+  Lock,
+  Plus,
   RefreshCw,
   Save,
   Search,
   Send,
   ShieldCheck,
+  Trash2,
   UserPen,
 } from 'lucide-react';
 import {
   downloadAuthenticatedZip,
+  fetchCompanionStatusApi,
   fetchVaultFile,
   fetchVaultSummary,
+  pickCompanionExeApi,
   postVaultMessageApi,
   saveVaultConfigApi,
+  sealCompanionNetworkApi,
   updateIdentityApi,
   updatePermissionsApi,
 } from '../api';
 import type {
+  CompanionNetworkStatus,
   VaultConfig,
   VaultFileDetail,
   VaultFileName,
@@ -148,13 +157,22 @@ export function CoreModuleView({
   const [editorTabSize, setEditorTabSize] = useState(config.editorTabSize);
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // Encrypted Companion Network (.panal/llave_red.dat)
+  const [companionNet, setCompanionNet] = useState<CompanionNetworkStatus | null>(null);
+  const [companionDrafts, setCompanionDrafts] = useState<
+    Array<{ id: string; name: string; exePath: string; required: boolean; state?: string; sha256?: string }>
+  >([]);
+  const [newCompName, setNewCompName] = useState('');
+  const [sealingNetwork, setSealingNetwork] = useState(false);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [fileData, summary] = await Promise.all([
+      const [fileData, summary, compStatus] = await Promise.all([
         fetchVaultFile(meta.file),
         fetchVaultSummary(),
+        moduleId === 'certificado' ? fetchCompanionStatusApi() : Promise.resolve(null),
       ]);
       setDetail(fileData);
       setAllFiles(summary.files);
@@ -164,18 +182,95 @@ export function CoreModuleView({
       setThinkingLevel(summary.config.thinkingLevel);
       setAutoLockMinutes(summary.config.autoLockMinutes);
       setEditorTabSize(summary.config.editorTabSize);
+      if (compStatus) {
+        setCompanionNet(compStatus);
+        setCompanionDrafts(
+          compStatus.companions.map((c) => ({
+            id: c.id,
+            name: c.name,
+            exePath: c.exePath || (c.id === 'panalcore' && compStatus.selfExecPath ? compStatus.selfExecPath : ''),
+            required: c.required,
+            state: c.state,
+            sha256: c.sha256,
+          }))
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : `No se pudo leer .panal/${meta.file}.`);
     } finally {
       setLoading(false);
     }
-  }, [meta.file]);
+  }, [meta.file, moduleId]);
 
   useEffect(() => {
     setTab('module');
     setNotice(null);
     loadData();
   }, [loadData]);
+
+  const handlePickCompanionExe = async (idx: number) => {
+    setError(null);
+    try {
+      const res = await pickCompanionExeApi();
+      if (res.cancelled || !res.exePath) return;
+      setCompanionDrafts((prev) =>
+        prev.map((item, i) => (i === idx ? { ...item, exePath: res.exePath! } : item))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo abrir el selector de ejecutables.');
+    }
+  };
+
+  const handleAddCompanionRow = () => {
+    const cleanName = newCompName.trim();
+    if (!cleanName) return;
+    const cleanId = cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!cleanId || companionDrafts.some((c) => c.id === cleanId)) {
+      setError('Ese compañero ya existe o el nombre no es válido.');
+      return;
+    }
+    setCompanionDrafts((prev) => [
+      ...prev,
+      { id: cleanId, name: cleanName, exePath: '', required: true, state: 'pendiente' },
+    ]);
+    setNewCompName('');
+  };
+
+  const handleSealCompanionNetwork = async () => {
+    setError(null);
+    setNotice(null);
+    setSealingNetwork(true);
+    try {
+      const updated = await sealCompanionNetworkApi(
+        companionDrafts.map((c) => ({
+          id: c.id,
+          name: c.name,
+          exePath: c.exePath,
+          required: c.required,
+        }))
+      );
+      setCompanionNet(updated);
+      setCompanionDrafts(
+        updated.companions.map((c) => ({
+          id: c.id,
+          name: c.name,
+          exePath: c.exePath,
+          required: c.required,
+          state: c.state,
+          sha256: c.sha256,
+        }))
+      );
+      setNotice('Llave cifrada de compañeros sellada en .panal/llave_red.dat para este computador.');
+      onActivity(`Red de ${updated.companions.length} compañeros sellada en .panal/llave_red.dat.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo sellar .panal/llave_red.dat.');
+    } finally {
+      setSealingNetwork(false);
+    }
+  };
 
   const handleSaveIdentity = async () => {
     if (!editName.trim() || !editEmail.trim()) {
@@ -464,6 +559,153 @@ export function CoreModuleView({
               <pre className="p-3 rounded-lg bg-[#0B0F14] font-mono text-[11.5px] leading-relaxed text-[#FDE68A] break-all whitespace-pre-wrap">
                 <code>{String(obj.signatureHex ?? '')}</code>
               </pre>
+            </div>
+          </div>
+
+          {/* Encrypted Companion Network (.panal/llave_red.dat) */}
+          <div className="rounded-xl bg-[#0F141B] border border-[#D97706]/30 p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/8">
+              <div>
+                <p className="font-mono text-xs text-[#E5A00D] mb-1">
+                  .panal/llave_red.dat · AES-256-GCM + Hardware PC
+                </p>
+                <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+                  Red de compañeros autorizados (protección anticopia)
+                </h2>
+                <p className="text-xs text-[#94A3B8] mt-1">
+                  Vincula los ejecutables de Panalcore, app-programacion, Guardian y futuros compañeros a este PC. Si alguien copia un .exe a otro equipo o modifica un archivo, se bloqueará automáticamente.
+                </p>
+              </div>
+              <div className="shrink-0 flex items-center gap-2 text-xs">
+                {companionNet?.sealed ? (
+                  companionNet.allCompanionsOk && companionNet.validForMachine ? (
+                    <span className="inline-flex items-center gap-1.5 text-[#3FB950] font-medium">
+                      <ShieldCheck className="w-4 h-4" />
+                      Red sellada y verificada
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[#FFA198] font-medium">
+                      <AlertTriangle className="w-4 h-4" />
+                      Alerta de integridad / faltante
+                    </span>
+                  )
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[#FDE68A] font-medium">
+                    <Lock className="w-4 h-4" />
+                    Pendiente de sellar
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {companionNet && (
+              <div className="text-[11.5px] font-mono text-[#8B949E] flex flex-wrap gap-4">
+                <span>ID Equipo: {companionNet.machineFingerprint.slice(0, 18)}...</span>
+                {companionNet.updatedAt && (
+                  <span>Último sellado: {new Date(companionNet.updatedAt).toLocaleString('es-ES')}</span>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {companionDrafts.map((comp, idx) => {
+                const isCore = ['panalcore', 'app-programacion', 'guardian'].includes(comp.id);
+                const stateColor =
+                  comp.state === 'verificado'
+                    ? 'text-[#3FB950]'
+                    : comp.state === 'modificado' || comp.state === 'faltante'
+                      ? 'text-[#FFA198]'
+                      : 'text-[#94A3B8]';
+                return (
+                  <div
+                    key={comp.id}
+                    className="rounded-lg bg-[#0B0F14] border border-white/8 p-3.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#F8FAFC]">{comp.name}</span>
+                        <span className="font-mono text-[11px] text-[#6E7681]">({comp.id})</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`font-mono text-[11px] ${stateColor}`}>
+                          {comp.state === 'verificado'
+                            ? '✓ SHA-256 verificado'
+                            : comp.state === 'modificado'
+                              ? '✕ Modificado (bloqueado)'
+                              : comp.state === 'faltante'
+                                ? '✕ .exe no encontrado'
+                                : 'Pendiente de sellar'}
+                        </span>
+                        {!isCore && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCompanionDrafts((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            title="Quitar compañero"
+                            className="text-[#8B949E] hover:text-[#FFA198] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={comp.exePath}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCompanionDrafts((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, exePath: val } : item))
+                          );
+                        }}
+                        placeholder={`Ruta del ejecutable de ${comp.name} (ej. C:\\...\\${comp.id}.exe)`}
+                        className="flex-1 min-w-[240px] h-9 px-3 rounded-lg bg-[#11161D] border border-white/10 font-mono text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#E5A00D]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handlePickCompanionExe(idx)}
+                        className="h-9 px-3 rounded-lg border border-white/12 hover:bg-white/[0.06] text-xs text-[#E6EDF3] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-[#E5A00D]" />
+                        <span>Buscar .exe</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newCompName}
+                  onChange={(e) => setNewCompName(e.target.value)}
+                  placeholder="Añadir futuro compañero (ej. VigilanteRed)"
+                  className="h-9 w-64 px-3 rounded-lg bg-[#0B0F14] border border-white/10 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#E5A00D]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCompanionRow}
+                  className="h-9 px-3 rounded-lg border border-white/12 hover:bg-white/[0.06] text-xs text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Añadir</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleSealCompanionNetwork()}
+                disabled={sealingNetwork}
+                className="h-10 px-4 rounded-lg bg-[#D97706] hover:bg-[#E5A00D] disabled:opacity-55 text-[#0B0F14] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{sealingNetwork ? 'Sellando llave...' : 'Sellar llave cifrada (.panal/llave_red.dat)'}</span>
+              </button>
             </div>
           </div>
         </div>

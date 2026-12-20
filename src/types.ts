@@ -131,3 +131,29 @@ export interface VaultFileDetail {
   envelope: EncryptedEnvelope;
   decrypted: unknown;
 }
+
+export interface CompanionStatusItem {
+  id: string;
+  name: string;
+  exePath: string;
+  sha256: string;
+  required: boolean;
+  addedAt: string;
+  exists: boolean;
+  liveSha256: string | null;
+  integrityOk: boolean;
+  state: 'verificado' | 'modificado' | 'faltante' | 'pendiente';
+}
+
+export interface CompanionNetworkStatus {
+  sealed: boolean;
+  validForMachine: boolean;
+  allCompanionsOk: boolean;
+  machineFingerprint: string;
+  keyFilePath: string;
+  updatedAt: string | null;
+  error: string | null;
+  selfExecPath?: string;
+  companions: CompanionStatusItem[];
+}
+

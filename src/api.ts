@@ -1,5 +1,6 @@
 import type {
   CodeOptimizationResult,
+  CompanionNetworkStatus,
   GeneratedAppResult,
   UserSummary,
   VaultConfig,
@@ -252,6 +253,25 @@ export async function runCliAssistantApi(command: string, contextCode?: string):
   return apiFetch('/api/ai/cli', {
     method: 'POST',
     body: JSON.stringify({ command, contextCode }),
+  });
+}
+
+export async function fetchCompanionStatusApi(): Promise<CompanionNetworkStatus> {
+  return apiFetch('/api/companions/status');
+}
+
+export async function pickCompanionExeApi(): Promise<{ cancelled: boolean; exePath?: string }> {
+  return apiFetch('/api/companions/pick-exe', {
+    method: 'POST',
+  });
+}
+
+export async function sealCompanionNetworkApi(
+  companions: Array<{ id: string; name: string; exePath: string; required?: boolean }>
+): Promise<CompanionNetworkStatus> {
+  return apiFetch('/api/companions/seal', {
+    method: 'POST',
+    body: JSON.stringify({ companions }),
   });
 }
 

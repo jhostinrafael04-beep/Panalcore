@@ -26,14 +26,32 @@ function waitForServer(url, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     const check = () => {
       const req = http.get(url, (res) => {
-        res.resume();
-        if (res.statusCode && res.statusCode < 500) {
-          resolve();
-        } else if (Date.now() - start > timeoutMs) {
-          reject(new Error(`Servidor respondió con estado ${res.statusCode}`));
-        } else {
-          setTimeout(check, 250);
-        }
+        let raw = '';
+        res.on('data', (c) => {
+          raw += c.toString();
+        });
+        res.on('end', () => {
+          if (res.statusCode && res.statusCode < 400) {
+            resolve();
+            return;
+          }
+          if (res.statusCode === 403) {
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed?.blocked && parsed?.error) {
+                reject(new Error(parsed.error));
+                return;
+              }
+            } catch {
+              // ignore parse error
+            }
+          }
+          if (Date.now() - start > timeoutMs) {
+            reject(new Error(`Servidor respondió con estado ${res.statusCode}`));
+          } else {
+            setTimeout(check, 250);
+          }
+        });
       });
       req.on('error', () => {
         if (Date.now() - start > timeoutMs) {
@@ -129,6 +147,7 @@ if (!singleInstance) {
           PORT: String(port),
           PANAL_DATA_DIR: dataDir,
           PANAL_DIST_DIR: distDir,
+          PANAL_EXEC_PATH: app.isPackaged ? process.execPath : '',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -141,7 +160,7 @@ if (!singleInstance) {
       createWindow(port);
     } catch (err) {
       dialog.showErrorBox(
-        'Error iniciando Panalcore',
+        'Acceso bloqueado — Panalcore',
         err instanceof Error ? err.message : String(err)
       );
       stopServer();

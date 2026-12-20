@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import {
   VAULT_FILES,
   appendHistory,
@@ -46,6 +47,48 @@ import {
   suggestArchitecture,
 } from './server/gemini.ts';
 import { buildEncryptedVaultZip, buildWindowsExeKitZip } from './server/exePackager.ts';
+import {
+  getCompanionNetworkStatus,
+  sealCompanionNetwork,
+} from './server/companionGuard.ts';
+
+function pickExeFileDialogWindows(): Promise<{ cancelled: boolean; exePath?: string }> {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'win32') {
+      reject(new Error('El selector nativo solo está disponible en Windows; pega la ruta del .exe manualmente.'));
+      return;
+    }
+
+    const psScript = [
+      'Add-Type -AssemblyName System.Windows.Forms;',
+      '$dlg = New-Object System.Windows.Forms.OpenFileDialog;',
+      '$dlg.Filter = "Ejecutables (*.exe)|*.exe|Todos (*.*)|*.*";',
+      '$dlg.Title = "Selecciona el ejecutable (.exe) del compañero";',
+      'if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {',
+      '  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8;',
+      '  Write-Output $dlg.FileName',
+      '}',
+    ].join(' ');
+
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', psScript],
+      { windowsHide: true, timeout: 120_000 },
+      (err, stdout) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        const selected = stdout.trim();
+        if (!selected) {
+          resolve({ cancelled: true });
+          return;
+        }
+        resolve({ cancelled: false, exePath: selected });
+      }
+    );
+  });
+}
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -64,7 +107,17 @@ async function startServer() {
 
   // --- Public health & vault initialization status ---
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'panalcore' });
+    const netStatus = getCompanionNetworkStatus();
+    if (netStatus.sealed && !netStatus.validForMachine) {
+      res.status(403).json({
+        ok: false,
+        service: 'panalcore',
+        blocked: true,
+        error: netStatus.error || 'Equipo no autorizado para abrir Panalcore.',
+      });
+      return;
+    }
+    res.json({ ok: true, service: 'panalcore', networkSealed: netStatus.sealed });
   });
 
   app.get('/api/vault/status', (_req, res) => {
@@ -497,6 +550,46 @@ async function startServer() {
       }
     };
   }
+
+  // --- Encrypted Companion Network (.panal/llave_red.dat) ---
+  app.get('/api/companions/status', requireVaultSession, (_req: AuthedRequest, res) => {
+    try {
+      const status = getCompanionNetworkStatus();
+      const selfExec = process.env.PANAL_EXEC_PATH?.trim() || '';
+      res.json({
+        ...status,
+        selfExecPath: selfExec,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Error consultando red de compañeros.' });
+    }
+  });
+
+  app.post('/api/companions/pick-exe', requireVaultSession, async (_req: AuthedRequest, res) => {
+    try {
+      const result = await pickExeFileDialogWindows();
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Error abriendo selector de ejecutables.' });
+    }
+  });
+
+  app.post('/api/companions/seal', requireVaultSession, (req: AuthedRequest, res) => {
+    try {
+      const session = req.vaultSession!;
+      const companions = Array.isArray(req.body?.companions) ? req.body.companions : [];
+      const updated = sealCompanionNetwork(companions);
+      appendHistory(session.masterKey, session.salt, {
+        action: 'companions.sealed',
+        actor: session.userName,
+        category: 'security',
+        detail: `Llave cifrada de compañeros sellada (.panal/llave_red.dat) con ${updated.companions.length} agentes.`,
+      });
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'No se pudo sellar .panal/llave_red.dat.' });
+    }
+  });
 
   // --- Panal Dev AI Engineering Routes (Connected via .panal/) ---
   app.post('/api/ai/generate-app', requireVaultSession, requireScope('codeOptimization', 'Optimizar código / generar apps'), async (req: AuthedRequest, res) => {

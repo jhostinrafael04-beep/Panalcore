@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
   FolderOpen,
+  KeyRound,
   Lock,
   Plus,
   RefreshCw,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   downloadAuthenticatedZip,
+  downloadBuildPackageLockApi,
   fetchCompanionStatusApi,
   fetchVaultFile,
   fetchVaultSummary,
@@ -164,6 +167,11 @@ export function CoreModuleView({
   >([]);
   const [newCompName, setNewCompName] = useState('');
   const [sealingNetwork, setSealingNetwork] = useState(false);
+  const [enableSingleLock, setEnableSingleLock] = useState(false);
+  const [ownerKeyInput, setOwnerKeyInput] = useState('');
+  const [issuedOwnerKey, setIssuedOwnerKey] = useState<string | null>(null);
+  const [copiedOwnerKey, setCopiedOwnerKey] = useState(false);
+  const [exportingLock, setExportingLock] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -250,7 +258,11 @@ export function CoreModuleView({
           name: c.name,
           exePath: c.exePath,
           required: c.required,
-        }))
+        })),
+        {
+          enableSinglePackageLock: Boolean(companionNet?.singlePackageLock || enableSingleLock),
+          ownerKey: ownerKeyInput,
+        }
       );
       setCompanionNet(updated);
       setCompanionDrafts(
@@ -263,13 +275,51 @@ export function CoreModuleView({
           sha256: c.sha256,
         }))
       );
-      setNotice('Llave cifrada de compañeros sellada en .panal/llave_red.dat para este computador.');
+      setOwnerKeyInput('');
+      if (updated.issuedOwnerKey) {
+        setIssuedOwnerKey(updated.issuedOwnerKey);
+        setCopiedOwnerKey(false);
+        setNotice('Paquete único sellado. Guarda tu Llave de Propiedad ahora: solo se muestra una vez.');
+      } else {
+        setNotice('Llave cifrada de compañeros sellada en .panal/llave_red.dat para este computador.');
+      }
       onActivity(`Red de ${updated.companions.length} compañeros sellada en .panal/llave_red.dat.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo sellar .panal/llave_red.dat.');
     } finally {
       setSealingNetwork(false);
     }
+  };
+
+  const handleCopyOwnerKey = async () => {
+    if (!issuedOwnerKey) return;
+    try {
+      await navigator.clipboard.writeText(issuedOwnerKey);
+      setCopiedOwnerKey(true);
+    } catch {
+      setError('No se pudo copiar automáticamente; selecciona y copia la llave manualmente.');
+    }
+  };
+
+  const handleExportBuildLock = async () => {
+    setError(null);
+    setExportingLock(true);
+    try {
+      await downloadBuildPackageLockApi();
+      setNotice('Archivo panal-package-lock.json descargado. Colócalo en build/ antes de compilar tu instalador final.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo exportar panal-package-lock.json.');
+    } finally {
+      setExportingLock(false);
+    }
+  };
+
+  const handleQuickAddBibliotecaria = () => {
+    if (companionDrafts.some((c) => c.id === 'bibliotecaria')) return;
+    setCompanionDrafts((prev) => [
+      ...prev,
+      { id: 'bibliotecaria', name: 'Bibliotecaria', exePath: '', required: true, state: 'pendiente' },
+    ]);
   };
 
   const handleSaveIdentity = async () => {
@@ -601,9 +651,48 @@ export function CoreModuleView({
             {companionNet && (
               <div className="text-[11.5px] font-mono text-[#8B949E] flex flex-wrap gap-4">
                 <span>ID Equipo: {companionNet.machineFingerprint.slice(0, 18)}...</span>
+                {companionNet.packageId && (
+                  <span className="text-[#FDE68A]">Paquete: {companionNet.packageId}</span>
+                )}
+                {companionNet.singlePackageLock && (
+                  <span className="text-[#3FB950]">● Bloqueo único activo</span>
+                )}
+                {companionNet.anchorPresent && (
+                  <span className="text-[#3FB950]">● Ancla SO activa</span>
+                )}
+                {companionNet.buildLockActive && (
+                  <span className="text-[#3FB950]">● Candado en instalador</span>
+                )}
                 {companionNet.updatedAt && (
                   <span>Último sellado: {new Date(companionNet.updatedAt).toLocaleString('es-ES')}</span>
                 )}
+              </div>
+            )}
+
+            {issuedOwnerKey && (
+              <div className="rounded-lg bg-[#D97706]/12 border border-[#E5A00D]/45 p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-[#FDE68A] inline-flex items-center gap-1.5">
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Llave de Propiedad (solo se muestra una vez)
+                    </p>
+                    <p className="text-[11.5px] text-[#CBD5E1]">
+                      Guárdala fuera de este PC (USB o gestor de contraseñas). Solo se guarda su huella cifrada y será obligatoria para volver a sellar o actualizar tus .exe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyOwnerKey()}
+                    className="h-8 px-3 rounded-md bg-[#D97706] hover:bg-[#E5A00D] text-[#0B0F14] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedOwnerKey ? 'Copiada' : 'Copiar'}</span>
+                  </button>
+                </div>
+                <div className="rounded-md bg-[#0B0F14] border border-white/10 px-3 py-2 font-mono text-sm text-[#F8FAFC] select-all tracking-wider">
+                  {issuedOwnerKey}
+                </div>
               </div>
             )}
 
@@ -678,34 +767,90 @@ export function CoreModuleView({
               })}
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={newCompName}
-                  onChange={(e) => setNewCompName(e.target.value)}
-                  placeholder="Añadir futuro compañero (ej. VigilanteRed)"
-                  className="h-9 w-64 px-3 rounded-lg bg-[#0B0F14] border border-white/10 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#E5A00D]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCompanionRow}
-                  className="h-9 px-3 rounded-lg border border-white/12 hover:bg-white/[0.06] text-xs text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Añadir</span>
-                </button>
-              </div>
+            <div className="rounded-lg bg-[#0B0F14] border border-white/8 p-3.5 space-y-3">
+              {!companionNet?.singlePackageLock ? (
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={enableSingleLock}
+                    onChange={(e) => setEnableSingleLock(e.target.checked)}
+                    className="mt-0.5 accent-[#D97706]"
+                  />
+                  <span className="text-xs text-[#CBD5E1] leading-relaxed">
+                    <strong className="text-[#F8FAFC]">Activar bloqueo de paquete único (antirreinstalación):</strong>{' '}
+                    crea un ancla fuera de <code className="font-mono text-[#FDE68A]">.panal/</code> y genera una Llave de Propiedad de un solo uso para impedir que alguien cree otro sello nuevo o borre la llave en este PC.
+                  </span>
+                </label>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <div className="flex items-center gap-2 text-xs text-[#FDE68A] shrink-0">
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Llave de Propiedad (obligatoria para resellar):</span>
+                  </div>
+                  <input
+                    type="password"
+                    value={ownerKeyInput}
+                    onChange={(e) => setOwnerKeyInput(e.target.value)}
+                    placeholder="PNL-XXXX-XXXX-XXXX-XXXX-XXXX"
+                    className="flex-1 min-w-[220px] h-9 px-3 rounded-lg bg-[#11161D] border border-[#E5A00D]/35 font-mono text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#E5A00D]"
+                  />
+                </div>
+              )}
+            </div>
 
-              <button
-                type="button"
-                onClick={() => void handleSealCompanionNetwork()}
-                disabled={sealingNetwork}
-                className="h-10 px-4 rounded-lg bg-[#D97706] hover:bg-[#E5A00D] disabled:opacity-55 text-[#0B0F14] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>{sealingNetwork ? 'Sellando llave...' : 'Sellar llave cifrada (.panal/llave_red.dat)'}</span>
-              </button>
+            <div className="flex flex-col gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newCompName}
+                    onChange={(e) => setNewCompName(e.target.value)}
+                    placeholder="Añadir futuro compañero (ej. VigilanteRed)"
+                    className="h-9 w-64 px-3 rounded-lg bg-[#0B0F14] border border-white/10 text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#E5A00D]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCompanionRow}
+                    className="h-9 px-3 rounded-lg border border-white/12 hover:bg-white/[0.06] text-xs text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Añadir</span>
+                  </button>
+                  {!companionDrafts.some((c) => c.id === 'bibliotecaria') && (
+                    <button
+                      type="button"
+                      onClick={handleQuickAddBibliotecaria}
+                      className="h-9 px-3 rounded-lg border border-[#E5A00D]/35 hover:bg-[#D97706]/12 text-xs text-[#FDE68A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Bibliotecaria</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {companionNet?.singlePackageLock && (
+                    <button
+                      type="button"
+                      onClick={() => void handleExportBuildLock()}
+                      disabled={exportingLock}
+                      className="h-10 px-3.5 rounded-lg border border-white/12 hover:bg-white/[0.06] disabled:opacity-55 text-xs text-[#E6EDF3] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#E5A00D]" />
+                      <span>{exportingLock ? 'Exportando...' : 'Exportar candado de instalador'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSealCompanionNetwork()}
+                    disabled={sealingNetwork}
+                    className="h-10 px-4 rounded-lg bg-[#D97706] hover:bg-[#E5A00D] disabled:opacity-55 text-[#0B0F14] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{sealingNetwork ? 'Sellando llave...' : 'Sellar llave cifrada (.panal/llave_red.dat)'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

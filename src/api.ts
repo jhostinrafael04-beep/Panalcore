@@ -267,12 +267,21 @@ export async function pickCompanionExeApi(): Promise<{ cancelled: boolean; exePa
 }
 
 export async function sealCompanionNetworkApi(
-  companions: Array<{ id: string; name: string; exePath: string; required?: boolean }>
+  companions: Array<{ id: string; name: string; exePath: string; required?: boolean }>,
+  options?: { enableSinglePackageLock?: boolean; ownerKey?: string }
 ): Promise<CompanionNetworkStatus> {
   return apiFetch('/api/companions/seal', {
     method: 'POST',
-    body: JSON.stringify({ companions }),
+    body: JSON.stringify({
+      companions,
+      enableSinglePackageLock: Boolean(options?.enableSinglePackageLock),
+      ownerKey: options?.ownerKey || '',
+    }),
   });
+}
+
+export async function downloadBuildPackageLockApi(): Promise<void> {
+  await downloadAuthenticatedZip('/api/companions/export-lock', 'panal-package-lock.json');
 }
 
 export async function downloadAuthenticatedZip(endpoint: string, fallbackFilename: string): Promise<void> {

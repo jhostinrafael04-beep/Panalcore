@@ -26,6 +26,13 @@
     {
       "from": "dist-server",
       "to": "dist-server"
+    },
+    {
+      "from": "build",
+      "to": "build-lock",
+      "filter": [
+        "panal-package-lock.json"
+      ]
     }
   ],
   "win": {

@@ -149,11 +149,16 @@ export interface CompanionNetworkStatus {
   sealed: boolean;
   validForMachine: boolean;
   allCompanionsOk: boolean;
+  singlePackageLock: boolean;
+  packageId: string | null;
+  anchorPresent: boolean;
+  buildLockActive: boolean;
   machineFingerprint: string;
   keyFilePath: string;
   updatedAt: string | null;
   error: string | null;
   selfExecPath?: string;
   companions: CompanionStatusItem[];
+  issuedOwnerKey?: string;
 }
 

@@ -48,7 +48,9 @@ import {
 } from './server/gemini.ts';
 import { buildEncryptedVaultZip, buildWindowsExeKitZip } from './server/exePackager.ts';
 import {
+  exportBuildPackageLock,
   getCompanionNetworkStatus,
+  isResealOwnerKeyRequired,
   sealCompanionNetwork,
 } from './server/companionGuard.ts';
 
@@ -108,7 +110,7 @@ async function startServer() {
   // --- Public health & vault initialization status ---
   app.get('/api/health', (_req, res) => {
     const netStatus = getCompanionNetworkStatus();
-    if (netStatus.sealed && !netStatus.validForMachine) {
+    if (!netStatus.validForMachine) {
       res.status(403).json({
         ok: false,
         service: 'panalcore',
@@ -117,7 +119,12 @@ async function startServer() {
       });
       return;
     }
-    res.json({ ok: true, service: 'panalcore', networkSealed: netStatus.sealed });
+    res.json({
+      ok: true,
+      service: 'panalcore',
+      networkSealed: netStatus.sealed,
+      singlePackageLock: netStatus.singlePackageLock,
+    });
   });
 
   app.get('/api/vault/status', (_req, res) => {
@@ -575,19 +582,66 @@ async function startServer() {
   });
 
   app.post('/api/companions/seal', requireVaultSession, (req: AuthedRequest, res) => {
+    const clientKey = `seal:${req.ip || 'local'}`;
     try {
       const session = req.vaultSession!;
       const companions = Array.isArray(req.body?.companions) ? req.body.companions : [];
-      const updated = sealCompanionNetwork(companions);
+      const enableSinglePackageLock = Boolean(req.body?.enableSinglePackageLock);
+      const ownerKey = typeof req.body?.ownerKey === 'string' ? req.body.ownerKey : '';
+
+      if (isResealOwnerKeyRequired()) {
+        const limit = checkUnlockRateLimit(clientKey);
+        if (!limit.allowed) {
+          res.status(429).json({
+            error: `Demasiados intentos fallidos con la Llave de Propiedad. Espera ${limit.retryAfterSec} segundos.`,
+          });
+          return;
+        }
+      }
+
+      const updated = sealCompanionNetwork(companions, {
+        enableSinglePackageLock,
+        ownerKey,
+      });
+      recordUnlockAttempt(clientKey, true);
+
       appendHistory(session.masterKey, session.salt, {
-        action: 'companions.sealed',
+        action: updated.singlePackageLock ? 'companions.single_lock_sealed' : 'companions.sealed',
         actor: session.userName,
         category: 'security',
-        detail: `Llave cifrada de compañeros sellada (.panal/llave_red.dat) con ${updated.companions.length} agentes.`,
+        detail: updated.singlePackageLock
+          ? `Paquete único sellado (${updated.packageId || 'sin-id'}) con ${updated.companions.length} agentes.`
+          : `Llave cifrada de compañeros sellada (.panal/llave_red.dat) con ${updated.companions.length} agentes.`,
       });
       res.json(updated);
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'No se pudo sellar .panal/llave_red.dat.' });
+      const msg = err instanceof Error ? err.message : 'No se pudo sellar .panal/llave_red.dat.';
+      if (msg.includes('Llave de Propiedad')) {
+        recordUnlockAttempt(clientKey, false);
+        res.status(403).json({ error: msg });
+        return;
+      }
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/companions/export-lock', requireVaultSession, (req: AuthedRequest, res) => {
+    try {
+      const session = req.vaultSession!;
+      const lockRecord = exportBuildPackageLock();
+      appendHistory(session.masterKey, session.salt, {
+        action: 'companions.build_lock_exported',
+        actor: session.userName,
+        category: 'export',
+        detail: `Candado de compilación exportado (${lockRecord.packageId}).`,
+      });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="panal-package-lock.json"');
+      res.send(JSON.stringify(lockRecord, null, 2));
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'No se pudo exportar panal-package-lock.json.',
+      });
     }
   });
 

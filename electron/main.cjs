@@ -149,6 +149,7 @@ if (!singleInstance) {
           PORT: String(port),
           PANAL_DATA_DIR: dataDir,
           PANAL_DIST_DIR: distDir,
+          PANAL_BUILD_LOCK_FILE: resolveBundledPath(path.join('build-lock', 'panal-package-lock.json')),
           PANAL_EXEC_PATH: app.isPackaged ? process.execPath : '',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
